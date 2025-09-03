@@ -1,9 +1,9 @@
 {
   "platforms": ["apple", "android", "web"],
   "apple": {
-    "modules": ["ExperimentalExpoModule"]
+    "modules": ["ExpoClerkNative"]
   },
   "android": {
-    "modules": ["expo.modules.experimentalexpomodule.ExperimentalExpoModule"]
+    "modules": ["expo.modules.expoclerknative.ExpoClerkNative"]
   }
 }

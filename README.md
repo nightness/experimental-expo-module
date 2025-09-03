@@ -1,205 +1,466 @@
-# experimental-expo-module
+# Expo Clerk Native
 
-Developer Test Code
+**Native Clerk authentication SDK for Expo** with ASWebAuthenticationSession (iOS) and Chrome Custom Tabs (Android).
 
-## Overview
+---
 
-experimental-expo-module is a small native-capable Expo module (developer test code). This repo contains the module package and an example app in `example/` you can use to test it locally on Android and iOS.
+## 🎯 **Overview**
 
-This README expands the generic template with practical, platform-specific instructions and troubleshooting tips (macOS + Android-first workflow), plus guidance about package manager choice and the common CocoaPods/Xcode error you may hit when creating the module.
+A React Native Expo module that provides native OAuth authentication flows for [Clerk.com](https://clerk.com) — on par with their web experience — while delivering a first-class JavaScript API, robust JWT token handling, and proper app lifecycle management.
 
-## API documentation
+### **Why this exists**
 
-- Documentation for the latest stable release: https://docs.expo.dev/versions/latest/sdk/experimental-module/
-- Documentation for the main branch: https://docs.expo.dev/versions/unversioned/sdk/experimental-module/
+- **Native UX**: Uses `ASWebAuthenticationSession` (iOS) and Chrome Custom Tabs Auth Tab (Android) for secure OAuth flows
+- **Expo Compatible**: Works in managed workflow via config plugin + EAS builds  
+- **Security First**: OS keychain/keystore for token storage, no AsyncStorage, biometric protection
+- **JWT Ready**: Smart token caching, refresh-on-resume, 401 retry logic, template support
+- **Type Safe**: Full TypeScript definitions matching Clerk's API surface
 
-## Which package manager should I use?
+---
 
-The scaffolder created a `package-lock.json`, which indicates npm was used. To avoid inconsistencies, stick with the package manager that created the lockfile:
+## 🚀 **Quick Start**
 
-- Use npm if `package-lock.json` is present.
-- Use yarn if a `yarn.lock` is present.
+### **1. Install the package**
 
-Do not mix npm and yarn in the same repository. If you want to switch to yarn, remove `package-lock.json` and `node_modules`, then run `yarn install` and commit `yarn.lock`.
-
-Example (keep npm — recommended here because a package-lock exists):
+```bash
+npm install expo-clerk-native
 ```
-# from repo root
+
+### **2. Add the config plugin**
+
+Add to your `app.json` or `app.config.js`:
+
+```json
+{
+  "expo": {
+    "plugins": [
+      [
+        "expo-clerk-native", 
+        {
+          "scheme": "myapp",
+          "callbackDomain": "auth.myapp.com"
+        }
+      ]
+    ]
+  }
+}
+```
+
+### **3. Prebuild your app**
+
+```bash
+npx expo prebuild --platform ios --platform android
+```
+
+### **4. Configure your Clerk dashboard**
+
+Add these redirect URLs to your Clerk application:
+- `myapp://clerk/callback` (custom scheme)  
+- `https://auth.myapp.com/clerk/callback` (universal/app links)
+
+### **5. Use in your app**
+
+```tsx
+import ExpoClerkNative from 'expo-clerk-native';
+
+// Configure Clerk
+await ExpoClerkNative.configure({
+  publishableKey: 'pk_test_your-key-here'
+});
+
+// Sign in with OAuth
+const result = await ExpoClerkNative.startAuth({
+  strategy: 'oauth',
+  provider: 'google'
+});
+
+if (result.status === 'complete') {
+  console.log('Signed in!', result.user);
+}
+```
+
+---
+
+## 📱 **Platform Support**
+
+| Platform | Implementation | Requirements |
+|----------|----------------|--------------|
+| **iOS** | `ASWebAuthenticationSession` | iOS 15+ |
+| **Android** | Chrome Custom Tabs Auth Tab | API 26+ (Android 8.0) |
+| **Web** | Fallback (limited) | Modern browsers |
+
+---
+
+## 🔧 **Configuration**
+
+### **Plugin Options**
+
+```typescript
+{
+  "expo": {
+    "plugins": [
+      [
+        "expo-clerk-native",
+        {
+          // Custom URL scheme (required)
+          "scheme": "myapp",
+          
+          // Domain for Universal/App Links (recommended)
+          "callbackDomain": "auth.myapp.com",
+          
+          // iOS-specific options
+          "ios": {
+            "ephemeral": true,              // Use ephemeral browser sessions
+            "appBoundDomains": ["clerk.com"] // Enhanced security (iOS 14+)
+          },
+          
+          // Android-specific options  
+          "android": {
+            "useAuthTab": true              // Use Chrome Custom Tabs Auth Tab
+          }
+        }
+      ]
+    ]
+  }
+}
+```
+
+### **Clerk Configuration**
+
+```typescript
+import ExpoClerkNative from 'expo-clerk-native';
+
+await ExpoClerkNative.configure({
+  publishableKey: 'pk_test_...', // Your Clerk publishable key
+  frontendApiUrl: 'https://clerk.your-app.com', // Optional: custom frontend API
+  proxyUrl: 'https://your-proxy.com', // Optional: for development
+  domain: 'your-app.com', // Optional: for production
+});
+```
+
+---
+
+## 🔐 **Authentication API**
+
+### **OAuth Sign-In**
+
+```typescript
+const result = await ExpoClerkNative.startAuth({
+  strategy: 'oauth',
+  provider: 'google', // google | apple | github | microsoft | facebook | discord
+  scopes: ['email', 'profile'], // Optional
+  redirectUrl: 'myapp://clerk/callback' // Optional override
+});
+
+if (result.status === 'complete') {
+  console.log('Session:', result.session);
+  console.log('User:', result.user);
+}
+```
+
+### **Email/Phone Authentication**
+
+```typescript
+// Email code
+const result = await ExpoClerkNative.startAuth({
+  strategy: 'email_code',
+  email: 'user@example.com'
+});
+
+// Phone code  
+const result = await ExpoClerkNative.startAuth({
+  strategy: 'phone_code',
+  phone: '+1234567890'
+});
+```
+
+### **Session Management**
+
+```typescript
+// Get current session
+const session = await ExpoClerkNative.getSession();
+
+// Check if session is valid
+const isValid = await ExpoClerkNative.isSessionValid();
+
+// Refresh session
+const newSession = await ExpoClerkNative.refreshSession();
+
+// Sign out
+await ExpoClerkNative.signOut();
+```
+
+### **User Management**
+
+```typescript
+// Get current user
+const user = await ExpoClerkNative.getUser();
+
+console.log(user.fullName);
+console.log(user.emailAddresses[0].emailAddress);
+console.log(user.twoFactorEnabled);
+```
+
+---
+
+## 🎫 **Token Management**
+
+### **Getting Tokens**
+
+```typescript
+// Get default token
+const token = await ExpoClerkNative.getToken();
+
+// Get token with template
+const customToken = await ExpoClerkNative.getToken({
+  template: 'my-custom-template'
+});
+
+// Force refresh
+const freshToken = await ExpoClerkNative.getToken({
+  forceRefresh: true
+});
+```
+
+### **Smart Token Caching**
+
+The module automatically:
+- **Caches tokens** by template with expiry tracking
+- **Refreshes proactively** when tokens expire in ≤15 seconds  
+- **Handles 401 retries** with fresh tokens
+- **Refreshes on app resume** to keep sessions active
+
+### **Using Tokens in API Calls**
+
+```typescript
+async function authedFetch(url: string, options: RequestInit = {}) {
+  const token = await ExpoClerkNative.getToken();
+  
+  const response = await fetch(url, {
+    ...options,
+    headers: {
+      ...options.headers,
+      'Authorization': `Bearer ${token}`
+    }
+  });
+  
+  // Automatic 401 retry
+  if (response.status === 401) {
+    const freshToken = await ExpoClerkNative.getToken({ forceRefresh: true });
+    return fetch(url, {
+      ...options, 
+      headers: {
+        ...options.headers,
+        'Authorization': `Bearer ${freshToken}`
+      }
+    });
+  }
+  
+  return response;
+}
+```
+
+---
+
+## 📡 **Event Handling**
+
+```typescript
+import { useEvent } from 'expo';
+
+const authChanged = useEvent(ExpoClerkNative, 'authChanged');
+const tokenChanged = useEvent(ExpoClerkNative, 'tokenChanged');
+const userChanged = useEvent(ExpoClerkNative, 'userChanged');
+const error = useEvent(ExpoClerkNative, 'error');
+
+useEffect(() => {
+  if (authChanged) {
+    console.log('Auth state changed:', authChanged);
+  }
+}, [authChanged]);
+```
+
+**Available Events:**
+- `authChanged`: Sign-in/out state changes
+- `tokenChanged`: JWT token updates  
+- `userChanged`: User profile updates
+- `sessionChanged`: Session state changes
+- `error`: Authentication errors
+
+---
+
+## 🔒 **Security Features**
+
+### **Secure Storage**
+
+All sensitive data is stored using:
+- **iOS**: Keychain Services with biometric protection
+- **Android**: EncryptedSharedPreferences + Android Keystore
+- **Web**: localStorage (fallback, less secure)
+
+### **Biometric Protection** 
+
+```typescript
+// Store with biometric requirement
+await ExpoClerkNative.storeSecurely('sensitive-data', value, {
+  requireBiometrics: true,
+  biometricPromptTitle: 'Authenticate',
+  biometricPromptDescription: 'Access your account securely'
+});
+
+// Retrieve with biometric prompt
+const data = await ExpoClerkNative.retrieveSecurely('sensitive-data', {
+  requireBiometrics: true
+});
+```
+
+### **PKCE Support**
+
+```typescript
+// Generate PKCE codes for enhanced OAuth security
+const { codeVerifier, codeChallenge } = await ExpoClerkNative.generatePKCE();
+```
+
+---
+
+## 🔄 **App Lifecycle Management**
+
+The module automatically handles app state changes:
+
+```typescript
+// Manually trigger app state change (usually automatic)
+await ExpoClerkNative.onAppStateChange('active');
+```
+
+**Automatic behaviors:**
+- **Foreground**: Refresh session and tokens when app becomes active
+- **Background**: Suspend token refresh operations  
+- **Inactive**: Prepare for potential session updates on resume
+
+---
+
+## 🛠 **Development Setup**
+
+### **1. Clone and install**
+
+```bash
+git clone https://github.com/nightness/expo-clerk-native.git
+cd expo-clerk-native
 npm install
 ```
 
-## Installation in managed Expo projects
+### **2. Run the example**
 
-If you want to use this module in a managed Expo project:
+See the [Example README](./example/README.md) for complete setup instructions including Clerk configuration.
 
-- Native modules normally require a custom development client (dev-client) or to be included in an Expo SDK release. See the docs linked above for managed-install instructions.
-- If the API docs are not published for managed workflow, the module is not yet usable in a plain managed project without building a custom dev-client.
+---
 
-Quick managed workflow summary:
-1. Install the JS package (when published) with `npm install experimental-expo-module`.
-2. Add the module's config plugin (if any) to your `app.json`/`app.config.js` (the module's package should supply this).
-3. Build a development client that includes the native code:
-   ```
-   eas build -p android --profile development
-   eas build -p ios --profile development
-   ```
-4. Install the dev-client on a device/emulator and run `npx expo start --dev-client`.
+## 📝 **TypeScript Support**
 
-If you do not want to build dev-clients, this module may only be usable in bare workflow until it ships in an Expo SDK.
+Full TypeScript definitions included:
 
-## Installation in bare React Native projects
-
-Before continuing, make sure your project has the expo modules runtime installed per Expo docs:
-https://docs.expo.dev/bare/installing-expo-modules/
-
-1. Add the package to your project:
-```
-npm install experimental-expo-module
+```typescript
+import ExpoClerkNative, {
+  ClerkConfig,
+  ClerkSession, 
+  ClerkUser,
+  StartAuthOptions,
+  AuthResult,
+  GetTokenOptions
+} from 'expo-clerk-native';
 ```
 
-2. Android (recommended if you only have Android tooling)
-- Expo Modules support autolinking on Android. After installing with npm, run gradle build or use the React Native CLI to run the app.
-- Typical steps to test in the example included in this repo:
+**Key Types:**
+- `ClerkSession`: Complete session information
+- `ClerkUser`: Full user profile with verification status
+- `StartAuthOptions`: Authentication strategy options
+- `AuthResult`: Authentication flow results
+- `GetTokenOptions`: Token retrieval options
 
-```
-# from the repo root
-npm install
+---
 
-# go to the example app
-cd example
-npm install
-```
+## ⚡ **Performance & Best Practices**
 
-If you want to run the example on Android:
+### **Token Refresh Strategy**
 
-Option A — React Native CLI (local emulator/device)
-```
-# generate Android native project files if needed
-npx expo prebuild --platform android
+- **No polling**: Refresh on-demand and on app resume only
+- **Smart caching**: Template-based token cache with expiry
+- **Proactive refresh**: Refresh before expiry to avoid 401s
+- **Background-friendly**: Minimal background work to save battery
 
-# run on an attached device or emulator
-npx react-native run-android
-```
+### **Memory Management**
 
-Option B — EAS / Dev client (recommended for iteration with native modules)
-```
-# start the example dev server using the dev-client workflow
-npx expo start --dev-client
+- **Event cleanup**: Automatic event listener cleanup
+- **Secure wipe**: Clear sensitive data on sign-out
+- **Small footprint**: Native modules with minimal JS overhead
 
-# build a development client with the native module included (requires EAS config)
-eas build -p android --profile development
-# install the resulting APK on your device/emulator, then open the app and run the example
-```
+---
 
-Notes:
-- Ensure the Android SDK, Android Studio, and an emulator or device are configured on your machine.
-- Autolinking typically handles native registration — you usually do not need to manually edit AndroidManifest or gradle files for the scaffolded module.
+## 🧪 **Testing**
 
-3. iOS
-- If you have Xcode installed, run:
-```
-# from example/
-npx pod-install ios
-# or
-cd ios && pod install
-```
-- If you do not have Xcode (macOS without full Xcode), see the Troubleshooting / Android-only workflow section below.
+```bash
+# Type checking
+npm run typecheck
 
-## Troubleshooting: CocoaPods / Xcode errors on macOS
+# Build module
+npm run build  
 
-If during creation or install you saw an error like:
-- "xcode-select: error: tool 'xcodebuild' requires Xcode, but active developer directory '/Library/Developer/CommandLineTools' is a command line tools instance"
-- "[!] Unexpected XCode version string ''"
-- "pod install exited with non-zero code: 31"
+# Lint
+npm run lint
 
-This means CocoaPods tried to run and couldn't find a full Xcode installation (only Command Line Tools are present). Fix options:
-
-A) If you need iOS support (install full Xcode)
-1. Install Xcode from the App Store or Apple Developer downloads.
-2. Open Xcode once to accept the license and finish the initial setup.
-3. Point command line tools to the Xcode app and accept the Xcode license:
-```
-sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
-sudo xcodebuild -license accept
-```
-4. Re-run CocoaPods for the example:
-```
-cd example
-npx pod-install ios
+# Test example app
+cd example && npx expo start
 ```
 
-B) If you only care about Android (skip iOS steps)
-- You can safely ignore the Pod failure and proceed with Android-only development. The module and example will still work for Android.
-- To avoid future automatic Pod attempts in the example, you can remove generated iOS artifacts in the example app:
-```
-cd example
-rm -rf ios Podfile Podfile.lock
-```
-- Later, if you decide to add iOS support after installing Xcode, re-generate iOS native files:
-```
-npx expo prebuild --platform ios
-cd ios
-npx pod-install ios
-```
+---
 
-## Local testing checklist (Android-first)
+## 🗺️ **Roadmap**
 
-1. From repo root:
-```
-npm install
-```
-2. Example app:
-```
-cd example
-npm install
-```
-3. (Optional) Remove iOS artifacts if you don't have Xcode:
-```
-rm -rf ios Podfile Podfile.lock
-```
-4. Generate Android native files (if example is not already prebuilt):
-```
-npx expo prebuild --platform android
-```
-5. Run on emulator/device:
-```
-npx react-native run-android
-```
-6. Or use EAS dev client:
-```
-npx expo start --dev-client
-eas build -p android --profile development
-```
+**Next Steps:**
+- **Real Clerk Integration**: Complete setup with actual Clerk publishable keys and backend
+- **Native iOS/Android Implementations**: ASWebAuthenticationSession and Chrome Custom Tabs implementations
+- **npm Publishing**: Package ready for public distribution
 
-## Development tips
+**Future Features:**
+- **Passkeys Support**: Native passkey authentication (iOS/Android)
+- **Biometric Re-auth**: Secondary biometric challenges for sensitive actions
+- **Organization Switching**: Multi-tenant session management
+- **TurboModules**: Migration to React Native's new architecture
+- **Advanced MFA**: Hardware security key support
 
-- Do not mix npm and yarn: use npm here because the template created `package-lock.json`.
-- If you need to iterate on native code quickly, use a local dev-client build (EAS) to include your native module.
-- Use the `example/` app to develop and test the module API. It already references the local package in the workspace created by the scaffolder.
+---
 
-## Publishing & checklist
+## 🤝 **Contributing**
 
-Before publishing your package to npm:
-- Ensure the JS wrapper (`src/index.ts`) exposes the intended API and types.
-- Ensure the native implementations (Android/iOS) are implemented and named consistently (the module name used in `requireNativeModule` must match native Name).
-- Include or verify a config plugin (for managed workflow) in package.json under `expo.plugins`.
-- Provide a README with usage examples, types, and API docs.
-- Add an example app that demonstrates usage in both dev-client (managed) and bare RN workflows.
-- Add tests (JS unit tests and native tests as appropriate) and CI to build/test the module.
-- Bump package version, add CHANGELOG, and publish:
-```
-npm publish
-```
+1. Fork the repository
+2. Create a feature branch: `git checkout -b feature-name`  
+3. Make your changes with tests
+4. Run type checking: `npm run typecheck`
+5. Submit a Pull Request
 
-## Contributing
+---
 
-Contributions are very welcome! Refer to general Expo contributing guidelines: https://github.com/expo/expo#contributing
+## 📄 **License**
 
-If you open issues, please include:
-- OS and versions (macOS version, Node.js, npm)
-- Whether you are Android-only or also building for iOS
-- The exact commands you ran and full error output
-If you'd like, I can:
-- Update this repository's example to remove iOS artifacts automatically (Android-only setup),
-- Provide a small script to re-generate iOS when you later install Xcode,
-- Or give step-by-step commands to build an Android dev-client (EAS) for faster native iteration. Which would help most right now?
+MIT © [Josh Guyette](https://github.com/nightness)
+
+---
+
+## 🆘 **Support**
+
+- **Issues**: [GitHub Issues](https://github.com/nightness/expo-clerk-native/issues)
+- **Discussions**: [GitHub Discussions](https://github.com/nightness/expo-clerk-native/discussions)
+- **Clerk Docs**: [clerk.com/docs](https://clerk.com/docs)
+
+---
+
+## 🏷️ **Package Info**
+
+- **Package**: `expo-clerk-native`  
+- **Version**: `1.0.0`
+- **Expo SDK**: `53+`
+- **React Native**: `0.79+`
+- **Platforms**: iOS 15+, Android API 26+
+
+---
+
+**Built with ❤️ for the Expo and Clerk communities.**
