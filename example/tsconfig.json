@@ -1,0 +1,10 @@
+{
+  "extends": "expo/tsconfig.base",
+  "compilerOptions": {
+    "strict": true,
+    "paths": {
+      "experimental-expo-module": ["../src/index"],
+      "experimental-expo-module/*": ["../src/*"]
+    }
+  }
+}
